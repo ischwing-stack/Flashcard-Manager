@@ -2,16 +2,7 @@
 from drafter import *
 from dataclasses import dataclass, field
 
-set_website_title("Flashcard Manager")
-set_site_information(
-    author="Ian Schwing",
-    description="A flashcard study application that allows students to create,view, edit, delete, and organize flashcards by subject. Users can study their flashcards, take quizzes, track their scores, and mark cards as mastered.",
-    sources="Drafter Planning Tool (V2.0.0b1)",
-    planning=["Studygame.pdf", "FlashcardManager.pdf"],
-    links=["https://ischwing-stack.github.io/Flashcard-Manager/"]
-)
-hide_debug_information()
-set_website_framed(False)
+
 # -------------------------
 # DATA CLASSES
 # -------------------------
@@ -31,8 +22,10 @@ class State:
     flashcards: list[Flashcard] = field(default_factory=list)
     username: str = "Student"
     current_subject: str = "All"
+    quiz_subject: str = "All"
     cards_studied: int = 0
     quiz_score: int = 0
+    mastered_count: int = 0
 
 
 # -------------------------
@@ -46,10 +39,12 @@ def index(state: State) -> Page:
         Header("Flashcard Manager"),
         "Welcome to your study application!",
         "Create flashcards, study them, and test your knowledge.",
+        "Cards Studied: " + str(state.cards_studied),
+        "Mastered Cards: " + str(state.mastered_count),
         Button("Create Flashcard", "create_flashcard"),
         Button("View Flashcards", "view_flashcards"),
         Button("Study Mode", "study_mode"),
-        Button("Quiz Mode", "quiz_mode")
+        Button("Quiz By Subject", "choose_subject")
     ])
 
 
@@ -235,17 +230,55 @@ def reveal_answer(state: State, card_index: int) -> Page:
 
 @route
 def mark_mastered(state: State, card_index: int) -> Page:
-    """Changes the selected flashcard's mastered status to True."""
-    state.flashcards[card_index].mastered = True
+    """Marks a flashcard as mastered and advances to the next card."""
 
-    return Page(state, [
-        Header("Flashcard Updated"),
-        "This flashcard has been marked as mastered!",
-        Button("View Flashcards", "view_flashcards"),
-        Button("Home", "index")
-    ])
+    if not state.flashcards[card_index].mastered:
+        state.flashcards[card_index].mastered = True
+        state.mastered_count += 1
 
+    return study_mode(state, card_index + 1)
 
+@route
+def choose_subject(state: State) -> Page:
+    """Displays all subjects for quiz selection."""
+
+    subjects = []
+
+    for flashcard in state.flashcards:
+        if flashcard.subject not in subjects:
+            subjects.append(flashcard.subject)
+
+    content = [
+        Header("Choose a Subject")
+    ]
+
+    if len(subjects) == 0:
+        content.append("No subjects available.")
+        content.append(Button("Home", "index"))
+
+        return Page(state, content)
+
+    for subject in subjects:
+        content.append(
+            Button(
+                subject,
+                "start_subject_quiz",
+                [Argument("subject", subject)]
+            )
+        )
+
+    content.append(Button("Home", "index"))
+
+    return Page(state, content)
+
+@route
+def start_subject_quiz(state: State, subject: str) -> Page:
+    """Starts a quiz for the selected subject."""
+
+    state.quiz_subject = subject
+    state.quiz_score = 0
+
+    return quiz_mode(state, 0)
 # -------------------------
 # QUIZ MODE
 # -------------------------
@@ -253,26 +286,31 @@ def mark_mastered(state: State, card_index: int) -> Page:
 @route
 def quiz_mode(state: State, card_index: int = 0) -> Page:
     """Displays quiz questions and shows the final score when the quiz ends."""
-    if len(state.flashcards) == 0:
-        return Page(state, [
-            Header("No Flashcards"),
-            "Create flashcards before taking a quiz!",
-            Button("Create Flashcards", "create_flashcard")
-        ])
+    filtered_cards = []
+
+    for flashcard in state.flashcards:
+        if flashcard.subject == state.quiz_subject:
+            filtered_cards.append(flashcard)
+        if len(filtered_cards) == 0:
+            return Page(state, [
+                Header("No Flashcards"),
+                "Create flashcards before taking a quiz!",
+                Button("Create Flashcards", "create_flashcard")
+            ])
 
     if card_index == 0:
         state.quiz_score = 0
 
-    if card_index >= len(state.flashcards):
+    if card_index >= len(filtered_cards):
         return Page(state, [
             Header("Quiz Complete!"),
             "Your score: " + str(state.quiz_score)
-            + " out of " + str(len(state.flashcards)),
+            + " out of " + str(len(filtered_cards)),
             Button("Try Again", "quiz_mode"),
             Button("Home", "index")
         ])
 
-    flashcard = state.flashcards[card_index]
+    flashcard = filtered_cards[card_index]
 
     return Page(state, [
         Header("Quiz Mode"),
@@ -288,7 +326,13 @@ def quiz_mode(state: State, card_index: int = 0) -> Page:
 @route
 def check_answer(state: State, card_index: int, user_answer: str) -> Page:
     """Checks the user's answer and updates the quiz score if it is correct."""
-    correct_answer = state.flashcards[card_index].answer
+    filtered_cards = []
+
+    for flashcard in state.flashcards:
+        if flashcard.subject == state.quiz_subject:
+            filtered_cards.append(flashcard)
+
+    correct_answer = filtered_cards[card_index].answer
 
     if user_answer.strip().lower() == correct_answer.strip().lower():
         state.quiz_score += 1
@@ -301,8 +345,6 @@ def check_answer(state: State, card_index: int, user_answer: str) -> Page:
 # -------------------------
 
 start_server(State())
-
-
 
 
 
