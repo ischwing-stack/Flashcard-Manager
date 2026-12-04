@@ -7,7 +7,7 @@ set_site_information(
     description="A flashcard study application that allows students to create,view, edit, delete, and organize flashcards by subject. Users can study their flashcards, take quizzes, track their scores, and mark cards as mastered.",
     sources="Drafter Planning Tool (V2.0.0b1)",
     planning=["Studygame.pdf", "FlashcardManager.pdf"],
-    links=[""]
+    links=["https://ischwing-stack.github.io/Flashcard-Manager/"]
 )
 hide_debug_information()
 set_website_framed(False)
